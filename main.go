@@ -3,13 +3,15 @@ package main
 import (
 	"log"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
-	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/cache"
-	"github.com/gofiber/fiber/v2/middleware/compress"
-	"github.com/gofiber/fiber/v2/middleware/etag"
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/cache"
+	"github.com/gofiber/fiber/v3/middleware/compress"
+	"github.com/gofiber/fiber/v3/middleware/etag"
+	"github.com/gofiber/fiber/v3/middleware/static"
 )
 
 func envOrDefault(key, fallback string) string {
@@ -42,17 +44,23 @@ func main() {
 	if cacheEnabled {
 		app.Use(cache.New())
 	} else {
-		app.Use(func(c *fiber.Ctx) error {
+		app.Use(func(c fiber.Ctx) error {
 			c.Set("Cache-Control", "no-store, no-cache, must-revalidate")
 			return c.Next()
 		})
 	}
 
-	app.Get("/status", func(c *fiber.Ctx) error {
+	app.Get("/status", func(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusOK)
 	})
-	app.Static(baseUrl, folder)
-	app.Static("*", folder+"/index.html")
+
+	index := filepath.Join(folder, "index.html")
+	app.Use(baseUrl, static.New(folder, static.Config{
+		NotFoundHandler: func(c fiber.Ctx) error {
+			c.Status(fiber.StatusOK)
+			return c.SendFile(index)
+		},
+	}))
 
 	log.Printf("static webapp server listening on :%d (cache enabled: %t)", port, cacheEnabled)
 	log.Fatal(app.Listen(":" + strconv.Itoa(port)))
